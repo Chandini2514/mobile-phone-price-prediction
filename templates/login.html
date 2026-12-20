@@ -1,0 +1,24 @@
+﻿{% extends 'base.html' %}
+
+{% block title %}Login · Mobile Price Prediction{% endblock %}
+
+{% block content %}
+    <h1>Welcome back</h1>
+    <p class="subtext">Log in to forecast mobile prices with our intelligent prediction tool.</p>
+
+    <form method="POST">
+        <div class="form-group">
+            <label for="username">Username</label>
+            <input type="text" id="username" name="username" placeholder="Enter username" required>
+        </div>
+        <div class="form-group">
+            <label for="password">Password</label>
+            <input type="password" id="password" name="password" placeholder="Enter password" required>
+        </div>
+        <button class="button-primary" type="submit">Login</button>
+    </form>
+
+    <p class="inline-note"><a class="small-link" href="{{ url_for('forgot_password') }}">Forgot password?</a></p>
+    <p class="inline-note">Try one of the demo accounts: <strong>admin/admin</strong>, <strong>demo/demo123</strong>, <strong>tester/test123</strong></p>
+    <p class="inline-note">New here? <a class="small-link" href="{{ url_for('signin') }}">Create an account</a></p>
+{% endblock %}

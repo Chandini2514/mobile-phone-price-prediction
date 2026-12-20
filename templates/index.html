@@ -1,0 +1,67 @@
+{% extends 'base.html' %}
+
+{% block title %}Dashboard · Mobile Price Prediction{% endblock %}
+
+{% block content %}
+    <h1>Predict mobile prices with confidence</h1>
+    <p class="subtext">Enter the smartphone details below and receive an instant price estimate.</p>
+
+    <div class="notification" style="background: rgba(15, 23, 42, 0.16); border-color: rgba(148, 163, 184, 0.22); color: #cbd5e1;">
+        <strong>Model accuracy:</strong> {{ model_score }}% •
+        <strong>RMSE:</strong> ₹{{ model_rmse }} •
+        <strong>Samples:</strong> {{ data_points }}
+    </div>
+
+    <form action="{{ url_for('predict') }}" method="post">
+        <div class="form-group">
+            <label for="rating">Rating</label>
+            <input type="number" step="0.1" id="rating" name="rating" placeholder="Example: 4.5" required>
+        </div>
+        <div class="form-group">
+            <label for="spec">Spec Score</label>
+            <input type="number" step="0.1" id="spec" name="spec" placeholder="Example: 78" required>
+        </div>
+        <div class="form-group">
+            <label for="ram">RAM (GB)</label>
+            <input type="number" step="1" id="ram" name="ram" placeholder="Example: 8" required>
+        </div>
+        <div class="form-group">
+            <label for="battery">Battery (mAh)</label>
+            <input type="number" step="1" id="battery" name="battery" placeholder="Example: 4500" required>
+        </div>
+        <div class="form-group">
+            <label for="display">Display Size (inches)</label>
+            <input type="number" step="0.1" id="display" name="display" placeholder="Example: 6.5" required>
+        </div>
+        <div class="form-group">
+            <label for="camera">Camera (MP)</label>
+            <input type="number" step="1" id="camera" name="camera" placeholder="Example: 64" required>
+        </div>
+        <div class="form-group">
+            <label for="memory">Inbuilt Memory (GB)</label>
+            <input type="number" step="1" id="memory" name="memory" placeholder="Example: 128" required>
+        </div>
+        <button class="button-primary" type="submit">Predict price</button>
+    </form>
+
+    {% if prediction_text %}
+        <div class="notification" style="margin-top:24px; background: rgba(16, 185, 129, 0.12); border-color: rgba(16, 185, 129, 0.2); color:#d1fae5;">
+            <strong>{{ prediction_text }}</strong>
+        </div>
+    {% endif %}
+
+    {% if recent_predictions %}
+        <div class="notification" style="margin-top:24px; background: rgba(255,255,255,0.05); border-color: rgba(148,163,184,0.18); color:#e2e8f0;">
+            <h2 style="font-size:1.05rem; margin-bottom:14px;">Recent predictions</h2>
+            <ul style="list-style:none; padding-left:0; margin:0;">
+                {% for item in recent_predictions %}
+                    <li style="margin-bottom:10px; padding:14px; border-radius:14px; background: rgba(255,255,255,0.04);">
+                        <strong>₹{{ item.prediction }}</strong> — Rating {{ item.rating }}, RAM {{ item.ram }}GB, Battery {{ item.battery }}mAh
+                    </li>
+                {% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+
+    <p class="inline-note">Need help with values? Use realistic phone specs for the most accurate estimate.</p>
+{% endblock %}
