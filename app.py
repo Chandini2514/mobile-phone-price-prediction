@@ -1,17 +1,12 @@
-import os
+import re
 from pathlib import Path
 
-import httpx
 import numpy as np
 import pandas as pd
 import streamlit as st
-from streamlit.errors import StreamlitSecretNotFoundError
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_squared_error, r2_score
 from sklearn.model_selection import train_test_split
-from supabase import create_client
-from supabase.lib.client_options import SyncClientOptions
-from supabase_auth.errors import AuthError
 
 
 st.set_page_config(
@@ -68,220 +63,60 @@ def train_model():
 model, test_r2, test_rmse, data_points, feature_ranges = train_model()
 
 
-def get_setting(name):
-    value = os.environ.get(name)
-    if value:
-        return value
-    try:
-        return st.secrets[name]
-    except (KeyError, StreamlitSecretNotFoundError):
-        return None
+def submit_demo_login():
+    email = st.session_state.demo_login_email.strip().lower()
+    password = st.session_state.demo_login_password
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        st.session_state.demo_login_error = "Enter a valid email address."
+    elif not password:
+        st.session_state.demo_login_error = "Enter a password to continue."
+    else:
+        st.session_state.auth_email = email
+        st.session_state.demo_login_error = ""
+    st.session_state.demo_login_password = ""
 
 
-supabase_url = get_setting("SUPABASE_URL")
-supabase_key = get_setting("SUPABASE_ANON_KEY")
-app_url = get_setting("APP_URL")
-
-if not supabase_url or not supabase_key or not app_url:
-    st.error(
-        "Email authentication is not configured. Set SUPABASE_URL, "
-        "SUPABASE_ANON_KEY, and APP_URL in Streamlit secrets or Render "
-        "environment variables. See .streamlit/secrets.toml.example."
-    )
-    st.stop()
-
-if "supabase_client" not in st.session_state:
-    st.session_state.supabase_client = create_client(
-        supabase_url,
-        supabase_key,
-        options=SyncClientOptions(flow_type="implicit"),
-    )
-supabase = st.session_state.supabase_client
-
-st.session_state.setdefault("authenticated", False)
-st.session_state.setdefault("auth_page", "Login")
-st.session_state.setdefault("password_reset_pending", False)
+st.session_state.setdefault("auth_email", "")
+st.session_state.setdefault("demo_login_error", "")
 st.session_state.setdefault("history", [])
 
-token_hash = st.query_params.get("token_hash")
-verification_type = st.query_params.get("type")
-if token_hash:
-    if verification_type not in {"email", "recovery"}:
-        st.query_params.clear()
-        st.error("This email link is invalid or expired.")
-        st.stop()
-
-    try:
-        verification = supabase.auth.verify_otp({
-            "token_hash": token_hash,
-            "type": verification_type,
-        })
-    except (AuthError, httpx.HTTPError) as error:
-        st.query_params.clear()
-        st.error(f"Email verification failed: {error}")
-        st.stop()
-
-    st.query_params.clear()
-    if not verification.session or not verification.user:
-        st.error("Email verification did not create a session. Please try again.")
-        st.stop()
-    st.session_state.email = verification.user.email
-    if verification_type == "recovery":
-        st.session_state.password_reset_pending = True
-        st.session_state.authenticated = False
-    else:
-        st.session_state.authenticated = True
-    st.rerun()
-
-if st.session_state.password_reset_pending:
-    first, center, last = st.columns([1, 1.25, 1])
+if not st.session_state.auth_email:
+    left, center, right = st.columns([1, 1.25, 1])
     with center:
-        st.title("Choose a new password")
-        st.caption(f"Resetting the password for {st.session_state.email}")
-        with st.form("new_password_form"):
-            new_password = st.text_input("New password", type="password")
-            confirm_password = st.text_input("Confirm new password", type="password")
-            update_password = st.form_submit_button(
-                "Update password", type="primary", width="stretch"
+        st.title("Log in")
+        st.caption("Enter your email and password to continue.")
+        st.warning(
+            "Demo login only: credentials are not checked or saved. Any valid email "
+            "and non-empty password works. Do not use a password from another account."
+        )
+        with st.form("demo_login_form"):
+            st.text_input(
+                "Email address",
+                key="demo_login_email",
+                max_chars=254,
+                placeholder="you@example.com",
             )
-
-        if update_password:
-            if len(new_password) < 8:
-                st.error("Password must be at least 8 characters.")
-            elif new_password != confirm_password:
-                st.error("Passwords do not match.")
-            else:
-                try:
-                    supabase.auth.update_user({"password": new_password})
-                except (AuthError, httpx.HTTPError) as error:
-                    st.error(f"Could not update password: {error}")
-                else:
-                    st.session_state.password_reset_pending = False
-                    st.session_state.authenticated = True
-                    st.success("Password updated.")
-                    st.rerun()
-    st.stop()
-
-if not st.session_state.authenticated:
-    first, center, last = st.columns([1, 1.25, 1])
-    with center:
-        if st.session_state.auth_page == "Sign up":
-            st.title("Create your account")
-            st.caption("Sign up with your email. You must verify it before logging in.")
-            with st.form("signup_form"):
-                email = st.text_input("Email address")
-                new_password = st.text_input("Password", type="password")
-                confirm_password = st.text_input("Confirm password", type="password")
-                create_account = st.form_submit_button(
-                    "Create account", type="primary", width="stretch"
-                )
-
-            if create_account:
-                email = email.strip().lower()
-                if not email or not new_password:
-                    st.error("Enter an email address and password.")
-                elif len(new_password) < 8:
-                    st.error("Password must be at least 8 characters.")
-                elif new_password != confirm_password:
-                    st.error("Passwords do not match.")
-                else:
-                    try:
-                        result = supabase.auth.sign_up({
-                            "email": email,
-                            "password": new_password,
-                            "options": {"email_redirect_to": app_url},
-                        })
-                    except (AuthError, httpx.HTTPError) as error:
-                        st.error(f"Could not create account: {error}")
-                    else:
-                        if result.session:
-                            supabase.auth.sign_out()
-                            st.error(
-                                "Email verification appears to be disabled in "
-                                "Supabase. Enable Confirm email before allowing sign-up."
-                            )
-                        else:
-                            st.success(
-                                "Account created. Check your email and confirm the "
-                                "link before logging in."
-                            )
-                            st.session_state.auth_page = "Login"
-
-            if st.button("Back to login", width="stretch"):
-                st.session_state.auth_page = "Login"
-                st.rerun()
-        elif st.session_state.auth_page == "Forgot password":
-            st.title("Forgot password")
-            st.caption("We will email you a secure password reset link.")
-            with st.form("forgot_password_form"):
-                email = st.text_input("Email address")
-                send_reset = st.form_submit_button(
-                    "Send reset link", type="primary", width="stretch"
-                )
-            if send_reset:
-                if not email.strip():
-                    st.error("Enter your email address.")
-                else:
-                    try:
-                        supabase.auth.reset_password_for_email(
-                            email.strip().lower(),
-                            {"redirect_to": app_url},
-                        )
-                    except (AuthError, httpx.HTTPError) as error:
-                        st.error(f"Could not send reset email: {error}")
-                    else:
-                        st.success(
-                            "If an account exists for that address, a reset link "
-                            "will arrive shortly."
-                        )
-            if st.button("Back to login", width="stretch"):
-                st.session_state.auth_page = "Login"
-                st.rerun()
-        else:
-            st.title("Log in with email")
-            st.caption("Create an account to get started, or sign in below.")
-            with st.form("login_form"):
-                email = st.text_input("Email address")
-                password = st.text_input("Password", type="password")
-                login = st.form_submit_button(
-                    "Log in", type="primary", width="stretch"
-                )
-
-            if login:
-                if not email.strip() or not password:
-                    st.error("Enter your email address and password.")
-                else:
-                    try:
-                        result = supabase.auth.sign_in_with_password({
-                            "email": email.strip().lower(),
-                            "password": password,
-                        })
-                    except (AuthError, httpx.HTTPError) as error:
-                        st.error(f"Could not log in: {error}")
-                    else:
-                        if not result.user or not result.user.email_confirmed_at:
-                            supabase.auth.sign_out()
-                            st.error("Verify your email address before logging in.")
-                        else:
-                            st.session_state.email = result.user.email
-                            st.session_state.authenticated = True
-                            st.rerun()
-
-            signup_col, forgot_col = st.columns(2)
-            if signup_col.button("Create account", width="stretch"):
-                st.session_state.auth_page = "Sign up"
-                st.rerun()
-            if forgot_col.button("Forgot password?", width="stretch"):
-                st.session_state.auth_page = "Forgot password"
-                st.rerun()
-
-            st.caption("New users can create an account with any email address.")
+            st.text_input(
+                "Password",
+                type="password",
+                key="demo_login_password",
+                max_chars=1024,
+            )
+            st.form_submit_button(
+                "Log in",
+                type="primary",
+                width="stretch",
+                on_click=submit_demo_login,
+            )
+        if st.session_state.demo_login_error:
+            st.error(st.session_state.demo_login_error)
     st.stop()
 
 st.title("Mobile Price Prediction")
 st.caption("Estimate a smartphone price from its specifications.")
 st.info(
-    "Predictions and recent history are temporary and are not saved to a database."
+    "Demo login does not verify identities. Predictions and recent history are "
+    "temporary and are not saved."
 )
 
 metric1, metric2, metric3 = st.columns(3)
@@ -383,8 +218,8 @@ with right:
             st.dataframe(history, hide_index=True, width="stretch")
 
 with st.sidebar:
-    st.markdown("### Account")
-    st.caption(f"Signed in as **{st.session_state.email}**")
+    st.markdown("### Demo session")
+    st.caption(f"Email: **{st.session_state.auth_email}**")
     st.caption("Prediction history lasts only for this browser session.")
     if st.button("Clear prediction history", width="stretch"):
         st.session_state.history = []
@@ -392,10 +227,9 @@ with st.sidebar:
         st.session_state.pop("out_of_range", None)
         st.rerun()
     if st.button("Log out", width="stretch"):
-        supabase.auth.sign_out()
-        st.session_state.authenticated = False
-        st.session_state.auth_page = "Login"
-        st.session_state.pop("email", None)
+        st.session_state.auth_email = ""
+        st.session_state.demo_login_email = ""
+        st.session_state.demo_login_password = ""
         st.session_state.history = []
         st.session_state.pop("latest_prediction", None)
         st.session_state.pop("out_of_range", None)
