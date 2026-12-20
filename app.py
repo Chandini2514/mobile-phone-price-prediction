@@ -60,13 +60,89 @@ def train_model():
 
 
 model, test_r2, test_rmse, data_points, feature_ranges = train_model()
+st.session_state.setdefault("authenticated", False)
+st.session_state.setdefault("auth_page", "Login")
+st.session_state.setdefault("users", {
+    "admin": "admin",
+    "demo": "demo123",
+    "tester": "test123",
+})
 st.session_state.setdefault("history", [])
+
+if not st.session_state.authenticated:
+    first, center, last = st.columns([1, 1.25, 1])
+    with center:
+        if st.session_state.auth_page == "Sign up":
+            st.title("Create your account")
+            st.caption("Demo accounts are temporary and only last for this session.")
+            with st.form("signup_form"):
+                new_username = st.text_input("Username")
+                new_password = st.text_input("Password", type="password")
+                confirm_password = st.text_input("Confirm password", type="password")
+                create_account = st.form_submit_button(
+                    "Create account", type="primary", width="stretch"
+                )
+
+            if create_account:
+                if not new_username.strip() or not new_password:
+                    st.error("Enter a username and password.")
+                elif new_username.strip() in st.session_state.users:
+                    st.error("That username already exists.")
+                elif new_password != confirm_password:
+                    st.error("Passwords do not match.")
+                else:
+                    st.session_state.users[new_username.strip()] = new_password
+                    st.success("Account created. You can now log in.")
+                    st.session_state.auth_page = "Login"
+                    st.rerun()
+
+            if st.button("Back to login", width="stretch"):
+                st.session_state.auth_page = "Login"
+                st.rerun()
+        elif st.session_state.auth_page == "Forgot password":
+            st.title("Forgot password")
+            st.info(
+                "Password reset email is not configured for this demo. "
+                "Use one of the demo accounts shown below, or create a new account."
+            )
+            st.caption("Demo accounts: `admin` / `admin`, `demo` / `demo123`, `tester` / `test123`")
+            if st.button("Back to login", width="stretch"):
+                st.session_state.auth_page = "Login"
+                st.rerun()
+        else:
+            st.title("Welcome back")
+            st.caption("Log in to use the mobile price prediction demo.")
+            with st.form("login_form"):
+                username = st.text_input("Username")
+                password = st.text_input("Password", type="password")
+                login = st.form_submit_button(
+                    "Log in", type="primary", width="stretch"
+                )
+
+            if login:
+                if st.session_state.users.get(username.strip()) == password:
+                    st.session_state.authenticated = True
+                    st.session_state.username = username.strip()
+                    st.rerun()
+                else:
+                    st.error("Invalid username or password.")
+
+            signup_col, forgot_col = st.columns(2)
+            if signup_col.button("Create account", width="stretch"):
+                st.session_state.auth_page = "Sign up"
+                st.rerun()
+            if forgot_col.button("Forgot password?", width="stretch"):
+                st.session_state.auth_page = "Forgot password"
+                st.rerun()
+
+            st.caption("Demo accounts: `admin` / `admin`, `demo` / `demo123`, `tester` / `test123`")
+    st.stop()
 
 st.title("Mobile Price Prediction")
 st.caption("Estimate a smartphone price from its specifications.")
 st.info(
-    "Public demo: predictions and recent history are temporary and are not saved "
-    "to a database."
+    "Demo mode: accounts, predictions, and recent history are temporary and are "
+    "not saved to a database."
 )
 
 metric1, metric2, metric3 = st.columns(3)
@@ -169,8 +245,17 @@ with right:
 
 with st.sidebar:
     st.markdown("### Demo mode")
-    st.caption("History is kept only for this browser session.")
+    st.caption(f"Signed in as **{st.session_state.username}**")
+    st.caption("Account and history last only for this browser session.")
     if st.button("Clear prediction history", width="stretch"):
+        st.session_state.history = []
+        st.session_state.pop("latest_prediction", None)
+        st.session_state.pop("out_of_range", None)
+        st.rerun()
+    if st.button("Log out", width="stretch"):
+        st.session_state.authenticated = False
+        st.session_state.auth_page = "Login"
+        st.session_state.pop("username", None)
         st.session_state.history = []
         st.session_state.pop("latest_prediction", None)
         st.session_state.pop("out_of_range", None)
